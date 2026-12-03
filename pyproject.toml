@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "protel-to-kicad"
+dynamic = ["version"]
+description = "Migrate Protel 99SE DDB and schematic files to KiCad 10"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Malo" }]
+dependencies = []
+
+[project.scripts]
+protel-to-kicad = "protel_to_kicad.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["protel_to_kicad*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "protel_to_kicad.__version__" }
+
+[tool.setuptools.package-data]
+"protel_to_kicad" = ["_vendor/LICENSE.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
