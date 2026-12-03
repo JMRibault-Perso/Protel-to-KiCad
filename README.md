@@ -62,7 +62,7 @@ A PCM package can be built with:
 python tools\build_pcm_package.py
 ```
 
-The archive is written to `dist/`. Its metadata uses KiCad PCM schema v2, identifier `com.github.jmribault-perso.protel-to-kicad`, and the SWIG runtime required by the current Action Plugin. Before submitting to KiCad's official metadata repository, create a tagged GitHub release, attach the ZIP, compute its SHA-256/size, and submit only the release `metadata.json` to the KiCad Package Metadata repository.
+The archive is written to `dist/`. Its metadata uses your maintainer email (`jmribault@gmail.com`) and KiCad PCM schema v2, identifier `com.github.jmribault-perso.protel-to-kicad`, and the SWIG runtime required by the current Action Plugin. Before submitting to KiCad's official metadata repository, create a tagged GitHub release, attach the ZIP, compute its SHA-256/size, and submit only the release `metadata.json` to the KiCad Package Metadata repository.
 
 ### Direct installer
 
