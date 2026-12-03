@@ -49,7 +49,7 @@ The repository can ship and advertise a standalone open-source PCM plugin now. I
 3. Submit the C++ integration patch through KiCad's GitLab merge-request workflow.
 4. Follow KiCad C++ formatting and contribution policy.
 
-KiCad does not accept unsolicited main-tree patches from new contributors. The patch in `patches/` is therefore an integration prototype, not a claim that it can be merged without maintainer review.
+KiCad does not accept unsolicited main-tree patches from new contributors. The patch in `patches/` and the draft in [KICAD_INTEGRATION_PROPOSAL.md](KICAD_INTEGRATION_PROPOSAL.md) are therefore integration proposals, not a claim that they can be merged without maintainer review.
 
 Reference policies:
 
