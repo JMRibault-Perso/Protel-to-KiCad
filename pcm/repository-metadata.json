@@ -8,13 +8,15 @@
   "author": {
     "name": "JMRibault-Perso",
     "contact": {
-      "web": "https://github.com/JMRibault-Perso"
+      "web": "https://github.com/JMRibault-Perso",
+      "email": "jmribault@gmail.com"
     }
   },
   "maintainer": {
     "name": "JMRibault-Perso",
     "contact": {
-      "web": "https://github.com/JMRibault-Perso/Protel-to-KiCad"
+      "web": "https://github.com/JMRibault-Perso/Protel-to-KiCad",
+      "email": "jmribault@gmail.com"
     }
   },
   "license": "MIT",
