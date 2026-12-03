@@ -4,6 +4,8 @@ KiCad 10 importer for Protel 99SE design databases (`.DDB`) and legacy schematic
 
 The importer has a command-line interface, a PCB Editor action plugin, and a C++ patch that adds **Protel 99SE Project...** to KiCad's main **File → Import Non-KiCad Project** menu. It does not modify the source DDB.
 
+Current version: **0.3.0 (testing)**. Releases follow Semantic Versioning; see [CHANGELOG.md](CHANGELOG.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
 For native launcher integration and custom KiCad builds, see [NATIVE_KICAD.md](NATIVE_KICAD.md).
 
 ## Current support
@@ -51,6 +53,18 @@ python -m protel_to_kicad "C:\path\Legacy Project.DDB"
 ```
 
 ## Install the KiCad 10 plugin
+
+### KiCad Plugin and Content Manager
+
+A PCM package can be built with:
+
+```powershell
+python tools\build_pcm_package.py
+```
+
+The archive is written to `dist/`. Its metadata uses KiCad PCM schema v2, identifier `com.github.jmribault-perso.protel-to-kicad`, and the SWIG runtime required by the current Action Plugin. Before submitting to KiCad's official metadata repository, create a tagged GitHub release, attach the ZIP, compute its SHA-256/size, and submit only the release `metadata.json` to the KiCad Package Metadata repository.
+
+### Direct installer
 
 Run:
 
@@ -101,5 +115,11 @@ Project_kicad/
 ├── sym-lib-table             # Project-local library registration
 └── migration-report.json
 ```
+
+## Publishing and KiCad upstream integration
+
+The recommended path is to publish this repository and PCM releases first, then gather field reports from legacy Protel users. Public GitHub discussions and releases let users discover the tool without changing KiCad itself.
+
+For inclusion in KiCad's official addon repository, submit PCM metadata through KiCad's Package Metadata repository after a public release exists. For the C++ main-window import entry, file and obtain assignment on a KiCad issue before proposing the patch; KiCad does not accept unsolicited merge requests from new contributors. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for bundled dependency notices.

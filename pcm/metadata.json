@@ -1,0 +1,36 @@
+{
+  "$schema": "https://go.kicad.org/pcm/schemas/v2",
+  "name": "Protel 99SE to KiCad",
+  "description": "Migrate Protel 99SE DDB projects, schematics, symbol libraries, PCBs, and embedded footprints to KiCad.",
+  "description_full": "Open Protel 99SE design databases and standalone schematic or PCB files from a KiCad action plugin. The importer preserves DDB folders, extracts original documents, converts ASCII and binary schematics and PCB 3.0/4.0 boards, creates symbol and footprint libraries, and writes migration reconciliation reports. Targeted at KiCad 10.0.",
+  "identifier": "com.github.jmribault-perso.protel-to-kicad",
+  "type": "plugin",
+  "author": {
+    "name": "JMRibault-Perso",
+    "contact": {
+      "web": "https://github.com/JMRibault-Perso"
+    }
+  },
+  "maintainer": {
+    "name": "JMRibault-Perso",
+    "contact": {
+      "web": "https://github.com/JMRibault-Perso/Protel-to-KiCad"
+    }
+  },
+  "license": "MIT",
+  "resources": {
+    "homepage": "https://github.com/JMRibault-Perso/Protel-to-KiCad",
+    "repository": "https://github.com/JMRibault-Perso/Protel-to-KiCad",
+    "documentation": "https://github.com/JMRibault-Perso/Protel-to-KiCad#readme",
+    "issues": "https://github.com/JMRibault-Perso/Protel-to-KiCad/issues"
+  },
+  "versions": [
+    {
+      "version": "0.3.0",
+      "status": "testing",
+      "kicad_version": "10.0",
+      "kicad_version_max": "10.99",
+      "runtime": "swig"
+    }
+  ]
+}

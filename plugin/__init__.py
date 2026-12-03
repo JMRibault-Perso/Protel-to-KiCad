@@ -7,7 +7,7 @@ import pcbnew
 import wx
 
 PLUGIN_DIR = Path(__file__).resolve().parent
-PACKAGE_ROOTS = (PLUGIN_DIR.parent.parent / "src", PLUGIN_DIR.parent)
+PACKAGE_ROOTS = (PLUGIN_DIR.parent.parent / "src", PLUGIN_DIR, PLUGIN_DIR.parent)
 for package_root in PACKAGE_ROOTS:
     if package_root.is_dir() and str(package_root) not in sys.path:
         sys.path.insert(0, str(package_root))
