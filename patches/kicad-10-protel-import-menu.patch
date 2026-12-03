@@ -1,0 +1,187 @@
+diff --git a/kicad/import_project.cpp b/kicad/import_project.cpp
+index 0f42eda..dc19a51 100644
+--- a/kicad/import_project.cpp
++++ b/kicad/import_project.cpp
+@@ -31,6 +31,8 @@
+ #include <wx/dir.h>
+ #include <wx/filedlg.h>
+ #include <wx/dirdlg.h>
++#include <wx/filename.h>
++#include <wx/utils.h>
+ 
+ #include <confirm.h>
+ #include <kidialog.h>
+@@ -184,6 +186,118 @@ void KICAD_MANAGER_FRAME::OnImportAltiumProjectFiles( wxCommandEvent& event )
+ }
+ 
+ 
++void KICAD_MANAGER_FRAME::OnImportProtelProjectFiles( wxCommandEvent& event )
++{
++    wxFileDialog inputDialog(
++            this, _( "Import Protel 99SE Project or Schematic" ), GetMruPath(), wxEmptyString,
++            _( "Protel 99SE project (*.DDB;*.ddb)|*.DDB;*.ddb|Protel 99SE schematic/PCB/library (*.Sch;*.sch;*.Pcb;*.pcb;*.Lib;*.lib)|*.Sch;*.sch;*.Pcb;*.pcb;*.Lib;*.lib|All files (*.*)|*.*" ),
++            wxFD_OPEN | wxFD_FILE_MUST_EXIST );
++
++    KIPLATFORM::UI::AllowNetworkFileSystems( &inputDialog );
++
++    if( inputDialog.ShowModal() == wxID_CANCEL )
++        return;
++
++    const wxFileName inputFile( inputDialog.GetPath() );
++    wxString outputHint = inputFile.GetPath();
++
++    wxDirDialog outputDialog( this, _( "KiCad Project Destination" ), outputHint,
++                              wxDD_DEFAULT_STYLE );
++
++    if( outputDialog.ShowModal() == wxID_CANCEL )
++        return;
++
++    const wxString outputDirectory = outputDialog.GetPath();
++    wxDir outputDir( outputDirectory );
++
++    if( outputDir.IsOpened() && outputDir.HasFiles() )
++    {
++        KIDIALOG confirmDialog(
++                this,
++                _( "The selected destination is not empty. Existing files are not deleted, but migration artifacts may be mixed with them. Continue?" ),
++                _( "Non-empty destination" ), wxYES_NO | wxICON_WARNING );
++
++        if( confirmDialog.ShowModal() != wxID_YES )
++            return;
++    }
++
++    wxString converter = wxT( "protel-to-kicad" );
++    wxString configuredConverter;
++
++    if( wxGetEnv( wxT( "PROTEL_TO_KICAD_CLI" ), &configuredConverter )
++        && !configuredConverter.IsEmpty() )
++    {
++        converter = configuredConverter;
++    }
++
++    wxString command;
++#ifdef __WXMSW__
++    if( !converter.Lower().EndsWith( wxT( ".exe" ) ) )
++        converter += wxT( ".exe" );
++#endif
++
++    command.Printf( wxT( "\"%s\" \"%s\" --output \"%s\"" ), converter,
++                    inputFile.GetFullPath(), outputDirectory );
++
++    wxArrayString stdoutLines;
++    wxArrayString stderrLines;
++    const long result = wxExecute( command, stdoutLines, stderrLines, wxEXEC_SYNC | wxEXEC_NODISABLE );
++
++    if( result != 0 )
++    {
++        wxString details;
++        const wxArrayString& detailLines = stderrLines.IsEmpty() ? stdoutLines : stderrLines;
++
++        for( const wxString& line : detailLines )
++            details += line + wxT( "\n" );
++
++        if( details.IsEmpty() )
++            details = _( "The converter did not return an error message." );
++
++        DisplayErrorMessage( this,
++                             wxString::Format(
++                                     _( "Unable to import the Protel 99SE file.\n\n%s\n\nInstall the protel-to-kicad Python package, or set PROTEL_TO_KICAD_CLI to the converter executable." ),
++                                     details ) );
++        return;
++    }
++
++    wxArrayString projectFiles;
++    wxDir::GetAllFiles( outputDirectory, &projectFiles, wxT( "*.kicad_pro" ), wxDIR_FILES );
++
++    if( projectFiles.empty() )
++    {
++        DisplayErrorMessage( this,
++                             _( "The converter completed but did not create a KiCad project. See migration-report.json in the destination directory." ) );
++        return;
++    }
++
++    wxString projectPath = projectFiles.front();
++
++    for( const wxString& candidate : projectFiles )
++    {
++        if( wxFileName( candidate ).GetName() == inputFile.GetName() )
++        {
++            projectPath = candidate;
++            break;
++        }
++    }
++
++    if( !CloseProject( true ) )
++        return;
++
++    if( !LoadProject( wxFileName( projectPath ) ) )
++    {
++        DisplayErrorMessage( this,
++                             wxString::Format( _( "KiCad could not open the migrated project '%s'." ),
++                                               projectPath ) );
++        return;
++    }
++
++    ReCreateTreePrj();
++    m_active_project = true;
++}
++
++
+ void KICAD_MANAGER_FRAME::OnImportCadstarArchiveFiles( wxCommandEvent& event )
+ {
+     ImportNonKiCadProject( _( "Import CADSTAR Archive Project Files" ),
+diff --git a/kicad/kicad_id.h b/kicad/kicad_id.h
+index cb15183..9ba354c 100644
+--- a/kicad/kicad_id.h
++++ b/kicad/kicad_id.h
+@@ -41,6 +41,7 @@ enum id_kicad_frm {
+     ID_IMPORT_EASYEDA_PROJECT,
+     ID_IMPORT_EASYEDAPRO_PROJECT,
+     ID_IMPORT_ALTIUM_PROJECT,
++    ID_IMPORT_PROTEL_PROJECT,
+     ID_IMPORT_PADS_PROJECT,
+     ID_IMPORT_GEDA_PROJECT
+ };
+diff --git a/kicad/kicad_manager_frame.cpp b/kicad/kicad_manager_frame.cpp
+index 56785cf..26ce467 100644
+--- a/kicad/kicad_manager_frame.cpp
++++ b/kicad/kicad_manager_frame.cpp
+@@ -122,6 +122,7 @@ BEGIN_EVENT_TABLE( KICAD_MANAGER_FRAME, EDA_BASE_FRAME )
+     EVT_MENU( ID_IMPORT_EASYEDA_PROJECT, KICAD_MANAGER_FRAME::OnImportEasyEdaFiles )
+     EVT_MENU( ID_IMPORT_EASYEDAPRO_PROJECT, KICAD_MANAGER_FRAME::OnImportEasyEdaProFiles )
+     EVT_MENU( ID_IMPORT_ALTIUM_PROJECT, KICAD_MANAGER_FRAME::OnImportAltiumProjectFiles )
++    EVT_MENU( ID_IMPORT_PROTEL_PROJECT, KICAD_MANAGER_FRAME::OnImportProtelProjectFiles )
+     EVT_MENU( ID_IMPORT_PADS_PROJECT, KICAD_MANAGER_FRAME::OnImportPadsProjectFiles )
+     EVT_MENU( ID_IMPORT_GEDA_PROJECT, KICAD_MANAGER_FRAME::OnImportGedaFiles )
+ 
+diff --git a/kicad/kicad_manager_frame.h b/kicad/kicad_manager_frame.h
+index 6fb670b..fb79c6e 100644
+--- a/kicad/kicad_manager_frame.h
++++ b/kicad/kicad_manager_frame.h
+@@ -102,6 +102,11 @@ public:
+      */
+     void OnImportAltiumProjectFiles( wxCommandEvent& event );
+ 
++    /**
++     * Open dialog to import Protel 99SE design database and schematic files.
++     */
++    void OnImportProtelProjectFiles( wxCommandEvent& event );
++
+     /**
+      *  Open dialog to import CADSTAR Schematic and PCB Archive files.
+      */
+diff --git a/kicad/menubar.cpp b/kicad/menubar.cpp
+index 27961bd..c45e484 100644
+--- a/kicad/menubar.cpp
++++ b/kicad/menubar.cpp
+@@ -127,6 +127,10 @@ void KICAD_MANAGER_FRAME::doReCreateMenuBar()
+                      _( "Import Altium Schematic and PCB (*.PrjPcb)" ),
+                      ID_IMPORT_ALTIUM_PROJECT,
+                      BITMAPS::import_project );
++    importMenu->Add( _( "Protel 99SE Project..." ),
++                     _( "Import a Protel 99SE design database, schematic, PCB, or library (*.DDB, *.Sch, *.Pcb, *.Lib)" ),
++                     ID_IMPORT_PROTEL_PROJECT,
++                     BITMAPS::import_project );
+     importMenu->Add( _( "CADSTAR Project..." ),
+                      _( "Import CADSTAR Archive Schematic and PCB (*.csa, *.cpa)" ),
+                      ID_IMPORT_CADSTAR_ARCHIVE_PROJECT,
