@@ -7,7 +7,7 @@ from pathlib import Path
 from protel_to_kicad.binary import parse_binary_library
 from protel_to_kicad.binary_primitive import KicadString
 from protel_to_kicad.ddb import read_ddb
-from protel_to_kicad.kicad import _graphic_lines, render_schematic
+from protel_to_kicad.kicad import _graphic_lines, render_schematic, write_symbol_library
 from protel_to_kicad.pcb import convert_pcb, export_footprint_library
 from protel_to_kicad.sch import BINARY_HEADER, Graphic, parse_schematic
 
@@ -126,9 +126,53 @@ class SchematicConversionTests(unittest.TestCase):
         self.assertEqual(KicadString("M\\E\\M\\A\\C\\C\\"), "~{MEMACC}")
         self.assertEqual(KicadString("I\\O\\R\\"), "~{IOR}")
         # A run that only covers part of the text keeps the plain characters
-        # outside the overlined block.
+        # outside the overlined block, including dual-meaning pins where only
+        # one function (e.g. the active-low half) is overlined.
         self.assertEqual(KicadString("R/W\\L"), "R/~{W}L")
+        self.assertEqual(KicadString("C\\E\\/RE"), "~{CE}/RE")
+        self.assertEqual(KicadString("C\\E\\/R\\E\\"), "~{CE}/~{RE}")
         self.assertEqual(KicadString("PLAIN"), "PLAIN")
+
+    def test_partial_overline_pin_name_converts_in_standalone_library_output(self):
+        # Dual-meaning pins (e.g. a RAM's R/W\L) must render with only the
+        # overlined portion barred, and this must hold for a standalone
+        # .kicad_sym library write, not just schematics embedding the symbol.
+        library_source = """Protel for Windows - Schematic Capture Ascii File Version 1.2 - 2.0
+1
+[Font_Table]
+1
+EndFont
+Library
+1
+ Component
+  1
+  1
+
+  DUALPIN
+  U?
+  DUALPIN
+  Part
+   20 40
+   Pin 0 0 0 0 1 1 20 0 -10 2 0 'R/W\\L' '1'
+  EndNormalPart
+  EndDeMorganPart
+  EndIEEEPart
+ EndComponent
+EndLibrary
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "dualpin.sch"
+            source.write_text(library_source, encoding="cp1252")
+            model = parse_schematic(source)
+
+            definition = model.definitions["DUALPIN"]
+            self.assertEqual(definition.pins[0]["name"], "R/~{W}L")
+
+            library_output = Path(temp) / "dualpin.kicad_sym"
+            write_symbol_library(list(model.definitions.values()), library_output)
+            library_text = library_output.read_text(encoding="utf-8")
+
+        self.assertIn('(name "R/~{W}L"', library_text)
 
     def test_ieee_section_graphics_route_to_alternate_body_not_header(self):
         with tempfile.TemporaryDirectory() as temp:
