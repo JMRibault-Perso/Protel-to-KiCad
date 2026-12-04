@@ -4,7 +4,7 @@ import struct
 from io import BytesIO
 from pathlib import Path
 
-from .binary_primitive import Primitive, ProtelString
+from .binary_primitive import KicadString, Primitive, ProtelString
 from .sch import Graphic, PlacedSymbol, SchematicModel, SchematicParseError, SheetLink, SymbolDefinition
 
 BINARY_LIBRARY_HEADER = b"Protel for Windows - Schematic Library Editor Binary File Version 1.2 - 2.0"
@@ -163,7 +163,7 @@ def _collect_symbol_item(
                 "y": _mm_to_units(float(item["y"])),
                 "length": _mm_to_units(float(item["length"])),
                 "orientation": int(float(item["rotation"]) / 90) % 4,
-                "name": str(item["name"]),
+                "name": KicadString(str(item["name"])),
                 "number": str(item["number"]),
                 "unit": unit,
                 "hidden": bool(item.get("hidden")),
@@ -202,12 +202,27 @@ def _collect_symbol_item(
             )
         )
     elif kind == "text":
-        graphics.append(Graphic("label", [_point(item["x"], item["y"])], text=str(item["text"]), unit=unit))
+        graphics.append(Graphic("label", [_point(item["x"], item["y"])], text=KicadString(str(item["text"])), unit=unit))
     elif kind == "ellipse":
-        graphics.append(Graphic("ellipse", [_point(item["x"], item["y"])], (item["rx"], item["ry"]), unit=unit))
+        graphics.append(
+            Graphic(
+                "ellipse",
+                [_point(item["x"], item["y"])],
+                (item["rx"], item["ry"]),
+                unit=unit,
+                stroke_color=_color(item.get("border_color")),
+                fill_color=_color(item.get("fill_color")) if item.get("drawsolid") else None,
+            )
+        )
     elif kind == "arc":
         graphics.append(
-            Graphic("arc", [_point(item["x"], item["y"])], (item["rx"], item["ry"], item["sa"], item["ea"]), unit=unit)
+            Graphic(
+                "arc",
+                [_point(item["x"], item["y"])],
+                (item["rx"], item["ry"], item["sa"], item["ea"]),
+                unit=unit,
+                stroke_color=_color(item.get("color")),
+            )
         )
     elif kind == "template":
         for child in item.get("prims", []):
@@ -255,13 +270,13 @@ def _read_sheet_primitives(file: BytesIO, model: SchematicModel) -> None:
             )
         elif kind == "net_label":
             model.labels.append(
-                (*_point(item["x"], item["y"]), str(item["name"]), int(item.get("rotation", 0)) // 90)
+                (*_point(item["x"], item["y"]), KicadString(str(item["name"])), int(item.get("rotation", 0)) // 90)
             )
         elif kind == "powerobject":
-            model.power_labels.append((*_point(item["x"], item["y"]), str(item["name"])))
+            model.power_labels.append((*_point(item["x"], item["y"]), KicadString(str(item["name"]))))
         elif kind in {"text", "text_frame"}:
             x, y = _point(item.get("x", item.get("x1", 0)), item.get("y", item.get("y1", 0)))
-            model.texts.append((x, y, str(item["text"])))
+            model.texts.append((x, y, KicadString(str(item["text"]))))
         elif kind == "sheet_symbol":
             sheet_name = ""
             for child in item.get("prims", []):
@@ -294,7 +309,7 @@ def _read_sheet_primitives(file: BytesIO, model: SchematicModel) -> None:
                 (
                     _mm_to_units(float(item["x"])),
                     _mm_to_units(float(item["y"])),
-                    str(item["name"]),
+                    KicadString(str(item["name"])),
                     0,
                 )
             )

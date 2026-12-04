@@ -6,9 +6,9 @@ from pathlib import Path
 
 from protel_to_kicad.binary import parse_binary_library
 from protel_to_kicad.ddb import read_ddb
-from protel_to_kicad.kicad import render_schematic
+from protel_to_kicad.kicad import _graphic_lines, render_schematic
 from protel_to_kicad.pcb import convert_pcb, export_footprint_library
-from protel_to_kicad.sch import BINARY_HEADER, parse_schematic
+from protel_to_kicad.sch import BINARY_HEADER, Graphic, parse_schematic
 
 
 ASCII_SCHEMATIC = """Protel for Windows - Schematic Capture Ascii File Version 1.2 - 2.0
@@ -45,6 +45,45 @@ Sheet
 EndSheet
 """
 
+GATE_SCHEMATIC = """Protel for Windows - Schematic Capture Ascii File Version 1.2 - 2.0
+1
+[Font_Table]
+1
+EndFont
+Library
+1
+ Component
+  1
+  1
+
+  GATE2
+  U?
+  GATE2
+  Part
+   20 40
+   Pin 0 0 0 0 0 1 20 0 -10 2 0 '' '1'
+   Pin 0 0 2 0 1 1 20 40 -20 0 0 'O\\E\\' '3'
+   Line 0 -5 0 -35 1 0 16711680 0
+   Line 0 -35 25 -35 1 0 16711680 0
+   Line 0 -5 25 -5 1 0 16711680 0
+   EllipticalArc 25 -20 15 15 1 270.000 90.000 16711680 0
+  EndNormalPart
+  EndDeMorganPart
+   Polygon 0 11599871 11599871 1 0 4 0 5 50 5 50 -35 0 -35
+   Pin 0 0 0 0 0 1 30 0 -10 2 0 '' '1'
+   Pin 0 0 2 0 1 1 30 50 -20 0 0 'O\\E\\' '3'
+   Line 0 5 50 5 0 0 128 0
+  EndIEEEPart
+ EndComponent
+EndLibrary
+Sheet
+ 0 7 0 1 0 0 16777215 1 5 0 10 2000 1500 0
+ Part 100 120 0 0 0 0 1 1 0 0 'GATE2' 'DIP14'
+ Designator 100 120 0 8388608 1 0 0 'U1'
+ NetLabel 100 100 0 128 1 0 'I\\O\\R\\'
+EndSheet
+"""
+
 
 class SchematicConversionTests(unittest.TestCase):
     def test_parses_ascii_schematic_and_renders_kicad(self):
@@ -63,6 +102,47 @@ class SchematicConversionTests(unittest.TestCase):
         self.assertIn('(wire', output)
         self.assertIn('(pin passive line (at -5.08 -2.54 0)', output)
         self.assertIn('(mirror y)', output) if model.placements[0].mirror_x else self.assertNotIn('(mirror y)', output)
+
+    def test_overline_pin_and_net_label_text_convert_to_kicad_markup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "gate.sch"
+            source.write_text(GATE_SCHEMATIC, encoding="cp1252")
+            model = parse_schematic(source)
+            output = render_schematic(model, "gate")
+
+        self.assertEqual(model.labels[0][2], "~{I}~{O}~{R}")
+        definition = model.definitions["GATE2"]
+        self.assertEqual(next(pin["name"] for pin in definition.pins if pin["number"] == "3"), "~{O}~{E}")
+        self.assertIn('(name "~{O}~{E}"', output)
+        self.assertIn('(global_label "~{I}~{O}~{R}"', output)
+
+    def test_ieee_section_graphics_route_to_alternate_body_not_header(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "gate.sch"
+            source.write_text(GATE_SCHEMATIC, encoding="cp1252")
+            model = parse_schematic(source)
+
+        # The symbol name must not be hijacked by the trailing "Line" primitive
+        # that follows EndDeMorganPart (a real-world ASCII parser regression).
+        self.assertIn("GATE2", model.definitions)
+        definition = model.definitions["GATE2"]
+        self.assertEqual(len(definition.graphics), 4)
+        self.assertEqual(len(definition.ieee_graphics), 2)
+        self.assertEqual(len(definition.ieee_pins), 2)
+        arc = next(graphic for graphic in definition.graphics if graphic.kind == "arc")
+        # The arc radius must be scaled consistently with its center point so the
+        # rendered curve meets the straight edges it is supposed to connect to.
+        rendered_arc = "\n".join(_graphic_lines(arc, ""))
+        self.assertIn("(xy 6.35 -8.89)", rendered_arc)
+        self.assertIn("(xy 6.35 -1.27)", rendered_arc)
+
+    def test_noncircular_arc_uses_separate_x_and_y_radii(self):
+        # 74LS32-style OR-gate tip arc: rx != ry. Using the same radius for both
+        # axes (or scaling it incorrectly) makes the curve miss the straight edge
+        # it must meet exactly at (19, -5) raw units -> (4.826, -1.27) mm.
+        arc = Graphic("arc", [(19, -34)], (24 * 0.254, 29 * 0.254, 33.690, 90.000))
+        rendered = "\n".join(_graphic_lines(arc, ""))
+        self.assertIn("(xy 4.826 -1.27)", rendered)
 
     def test_supplied_ddb_can_be_read_when_present(self):
         sample = Path("Samples/PCB Design/4inches base/4IncheBase.ddb")
@@ -111,6 +191,16 @@ class SchematicConversionTests(unittest.TestCase):
 
         self.assertEqual(library_name, "D1022826")
         self.assertGreater(len(definitions), 0)
+        # Arc/ellipse graphics must carry their original stroke color instead of
+        # silently falling back to KiCad's default outline color.
+        self.assertTrue(
+            any(
+                graphic.stroke_color is not None
+                for definition in definitions
+                for graphic in definition.graphics
+                if graphic.kind in {"arc", "ellipse"}
+            )
+        )
 
     def test_supplied_binary_pcb_converts_when_present(self):
         sample = Path("Samples/PCB Design/USB DPR/USB DPR.ddb")

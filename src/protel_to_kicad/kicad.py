@@ -103,8 +103,8 @@ def _graphic_lines(graphic: Graphic, indent: str) -> list[str]:
         cx, cy = _pt(*graphic.points[0])
         radius_x = float(graphic.args[0])
         radius_y = float(graphic.args[1]) if len(graphic.args) > 1 else radius_x
-        radius = min(radius_x, radius_y)
         if graphic.kind == "ellipse":
+            radius = min(radius_x, radius_y)
             lines.extend([
                 f"{indent}(circle",
                 f"{indent}\t(center {_n(cx)} {_n(cy)}) (radius {_n(radius)})",
@@ -124,8 +124,8 @@ def _graphic_lines(graphic: Graphic, indent: str) -> list[str]:
                 angles = [start_angle + index * sweep / 48 for index in range(49)]
             points = [
                 (
-                    cx + radius * math.cos(math.radians(angle)),
-                    cy + radius * math.sin(math.radians(angle)),
+                    cx + radius_x * math.cos(math.radians(angle)),
+                    cy + radius_y * math.sin(math.radians(angle)),
                 )
                 for angle in angles
             ]

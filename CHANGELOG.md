@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The project follows [Semantic Versioning](https://semver.org/): incompatible importer behavior or data contracts increment the major version, feature additions increment the minor version, and compatible fixes increment the patch version.
 
+## 0.3.1 — 2026-12-03
+
+### Fixed
+
+- Protel's per-character backslash overline notation (e.g. `I\O\R\`) is now converted to KiCad's `~{...}` overbar markup for pin names, net labels, power objects, ports, and graphic text in both the ASCII and binary schematic parsers, instead of being emitted as literal backslashes.
+- The ASCII schematic parser now tracks the Normal/DeMorgan/IEEE sections of each symbol unit correctly. Previously, graphics and pins following `EndNormalPart`/`EndDeMorganPart` were misread as header text, which could both drop the DeMorgan/IEEE alternate body and, when the stray text was the last non-empty header line, corrupt the detected symbol name—causing unrelated components to collide under the same synthesized library name and appear with mismatched pins/graphics.
+- `Polygon` and `EllipticalArc` primitives are now recognized in the ASCII schematic parser (previously silently dropped), and `Arc`/`Ellipse`/`Polyline` now carry their original stroke/fill colors instead of falling back to KiCad's default outline color.
+- Fixed an arc/ellipse radius unit mismatch in the ASCII parser that produced oversized, disconnected curves instead of ones meeting their adjoining straight edges.
+- Fixed non-circular arcs (e.g. the OR/NOR-gate output tip, where the X and Y radii differ) collapsing to a single `min(rx, ry)` radius for both axes, which distorted the curve and left a visible gap between it and the straight lines it should touch.
+- Fixed a `Rectangle` fill-color flag that checked the wrong field, and ellipse/arc graphics in the binary parser now also carry their original stroke/fill colors.
+
 ## 0.3.0 — 2026-12-02
 
 ### Added

@@ -5,6 +5,8 @@ import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .binary_primitive import KicadString
+
 ASCII_HEADER = "Protel for Windows - Schematic Capture Ascii File Version 1.2 - 2.0"
 BINARY_HEADER = b"DProtel for Windows - Schematic Capture Binary File Version 1.2 - 2.0"
 
@@ -116,27 +118,44 @@ def _parse_symbol_graphic(record: str, values: list[str]) -> Graphic | None:
         color = _protel_color(int(nums[6])) if len(nums) > 6 else None
         return Graphic("line", [(nums[0], nums[1]), (nums[2], nums[3])], tuple(nums[4:]), stroke_color=color)
     if record == "Polyline" and len(values) >= 5:
-        point_count_index = 4
-        count = int(float(values[point_count_index]))
-        start = point_count_index + 1
-        coords = _numbers(values[start : start + count * 2])
-        return Graphic("polyline", list(zip(coords[0::2], coords[1::2])), tuple(_numbers(values[:point_count_index])))
+        nums = _numbers(values)
+        count = int(nums[4])
+        coords = nums[5 : 5 + count * 2]
+        stroke = _protel_color(int(nums[2])) if len(nums) > 2 else None
+        return Graphic("polyline", list(zip(coords[0::2], coords[1::2])), tuple(nums[:4]), stroke_color=stroke)
+    if record == "Polygon" and len(values) >= 6:
+        nums = _numbers(values)
+        count = int(nums[5])
+        coords = nums[6 : 6 + count * 2]
+        stroke = _protel_color(int(nums[1])) if len(nums) > 1 else None
+        fill = _protel_color(int(nums[2])) if len(nums) > 3 and int(nums[3]) else None
+        return Graphic("polyline", list(zip(coords[0::2], coords[1::2])), tuple(nums[:5]), stroke_color=stroke, fill_color=fill)
     if record == "Rectangle" and len(values) >= 4:
         nums = _numbers(values)
         stroke = _protel_color(int(nums[5])) if len(nums) > 5 else None
-        fill = _protel_color(int(nums[6])) if len(nums) > 8 and int(nums[8]) else None
+        fill = _protel_color(int(nums[6])) if len(nums) > 7 and int(nums[7]) else None
         return Graphic("rectangle", [(nums[0], nums[1]), (nums[2], nums[3])], tuple(nums[4:]), stroke_color=stroke, fill_color=fill)
+    if record == "EllipticalArc" and len(values) >= 8:
+        nums = _numbers(values)
+        color = _protel_color(int(nums[7])) if len(nums) > 7 else None
+        # Radii are stored pre-scaled to mm (matching the binary parser's convention),
+        # unlike points which stay in the shared "unit" domain until kicad.py renders them.
+        return Graphic("arc", [(nums[0], nums[1])], (nums[2] * 0.254, nums[3] * 0.254, nums[5], nums[6]), stroke_color=color)
     if record == "Arc" and len(values) >= 6:
         nums = _numbers(values)
-        return Graphic("arc", [(nums[0], nums[1])], tuple(nums[2:6]))
+        color = _protel_color(int(nums[6])) if len(nums) > 6 else None
+        radius = nums[2] * 0.254
+        return Graphic("arc", [(nums[0], nums[1])], (radius, radius, nums[4], nums[5]), stroke_color=color)
     if record == "Ellipse" and len(values) >= 4:
         nums = _numbers(values)
-        return Graphic("ellipse", [(nums[0], nums[1])], tuple(nums[2:4]))
+        stroke = _protel_color(int(nums[5])) if len(nums) > 5 else None
+        fill = _protel_color(int(nums[6])) if len(nums) > 7 and int(nums[7]) else None
+        return Graphic("ellipse", [(nums[0], nums[1])], (nums[2] * 0.254, nums[3] * 0.254), stroke_color=stroke, fill_color=fill)
     if record == "Label":
         quoted = _quoted_values(" ".join([record, *values]))
         nums = _numbers(values)
         if len(nums) >= 2 and quoted:
-            return Graphic("label", [(nums[0], nums[1])], tuple(nums[2:]), quoted[-1])
+            return Graphic("label", [(nums[0], nums[1])], tuple(nums[2:]), KicadString(quoted[-1]))
     return None
 
 
@@ -155,6 +174,7 @@ def parse_ascii_schematic(data: bytes, source: Path) -> SchematicModel:
     in_library = False
     in_sheet = False
     in_graphics = False
+    graphics_section = "normal"
     symbol_unit = 0
 
     for raw in lines:
@@ -184,6 +204,7 @@ def parse_ascii_schematic(data: bytes, source: Path) -> SchematicModel:
             collecting_header = []
             current_symbol = SymbolDefinition(name="", aliases=set())
             in_graphics = False
+            graphics_section = "normal"
             symbol_unit = 0
             continue
         if in_library and record == "EndComponent" and current_symbol:
@@ -197,26 +218,42 @@ def parse_ascii_schematic(data: bytes, source: Path) -> SchematicModel:
             collecting_header = []
             continue
         if in_library and current_symbol:
+            # Each unit's primitives are grouped into three successive sections:
+            # Normal (default body), DeMorgan (alternate), and IEEE (alternate)
+            # representations. Graphics/pins outside these markers are header text.
             if record == "Part":
                 in_graphics = True
+                graphics_section = "normal"
                 symbol_unit += 1
                 continue
-            if record.startswith("End") and "Part" in record:
+            if record == "EndNormalPart":
+                graphics_section = "demorgan"
+                continue
+            if record == "EndDeMorganPart":
+                graphics_section = "ieee"
+                continue
+            if record == "EndIEEEPart" or record == "EndPart":
                 in_graphics = False
                 continue
             if in_graphics:
+                pins = current_symbol.pins if graphics_section == "normal" else (
+                    current_symbol.demorgan_pins if graphics_section == "demorgan" else current_symbol.ieee_pins
+                )
+                graphics = current_symbol.graphics if graphics_section == "normal" else (
+                    current_symbol.demorgan_graphics if graphics_section == "demorgan" else current_symbol.ieee_graphics
+                )
                 if record == "Pin":
                     nums = _numbers(values[1:])
                     quoted = _quoted_values(stripped)
                     if len(nums) >= 11 and len(quoted) >= 2:
-                        current_symbol.pins.append(
-                            {"x": nums[7], "y": nums[8], "length": nums[6], "orientation": int(nums[9]), "name": quoted[-2], "number": quoted[-1], "unit": max(symbol_unit, 1), "hidden": bool(nums[3]), "show_name": bool(nums[4]), "show_number": bool(nums[5]), "electrical": int(nums[2])}
+                        pins.append(
+                            {"x": nums[7], "y": nums[8], "length": nums[6], "orientation": int(nums[9]), "name": KicadString(quoted[-2]), "number": quoted[-1], "unit": max(symbol_unit, 1), "hidden": bool(nums[3]), "show_name": bool(nums[4]), "show_number": bool(nums[5]), "electrical": int(nums[2])}
                         )
                 else:
                     graphic = _parse_symbol_graphic(record, values[1:])
                     if graphic:
                         graphic.unit = max(symbol_unit, 1)
-                        current_symbol.graphics.append(graphic)
+                        graphics.append(graphic)
                 continue
             collecting_header.append(stripped)
             continue
@@ -239,9 +276,9 @@ def parse_ascii_schematic(data: bytes, source: Path) -> SchematicModel:
             elif record == "Junction" and len(nums) >= 2:
                 model.junctions.append((nums[0], nums[1]))
             elif record == "NetLabel" and len(nums) >= 2 and quoted:
-                model.labels.append((nums[0], nums[1], quoted[-1], int(nums[2]) if len(nums) > 2 else 0))
+                model.labels.append((nums[0], nums[1], KicadString(quoted[-1]), int(nums[2]) if len(nums) > 2 else 0))
             elif record == "PowerObject" and len(nums) >= 2 and quoted:
-                model.power_labels.append((nums[0], nums[1], quoted[-1]))
+                model.power_labels.append((nums[0], nums[1], KicadString(quoted[-1])))
             elif record == "Part" and len(nums) >= 2 and len(quoted) >= 2:
                 model.placements.append(
                     PlacedSymbol(
@@ -258,7 +295,7 @@ def parse_ascii_schematic(data: bytes, source: Path) -> SchematicModel:
             elif record == "PartType" and quoted and model.placements:
                 model.placements[-1].value = quoted[-1]
             elif record == "Label" and len(nums) >= 2 and quoted:
-                model.texts.append((nums[0], nums[1], quoted[-1]))
+                model.texts.append((nums[0], nums[1], KicadString(quoted[-1])))
 
     if not (model.placements or model.wires or model.labels or model.definitions):
         raise SchematicParseError("ASCII schematic contains no supported drawing objects")
