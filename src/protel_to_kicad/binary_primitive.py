@@ -36,14 +36,36 @@ def KicadString(s):
         return s
     if s[0] == '\\':
         return '~{' + s[1:].replace('\\', '') + '}'
-    out = ''
-    for i in s:
-        if i == '\\':
-            tmp = out[-1]
-            out = out[0:-1] + '~{' + tmp + '}'
+    # A character immediately followed by a backslash is overlined. Consecutive
+    # overlined characters are grouped into a single ~{...} run so the rendered
+    # overbar is continuous instead of one small segment per character.
+    chars = []
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch == '\\':
+            i += 1
+            continue
+        if i + 1 < n and s[i + 1] == '\\':
+            chars.append((ch, True))
+            i += 2
         else:
-            out = out + i
-    return out
+            chars.append((ch, False))
+            i += 1
+    out = []
+    bar = []
+    for ch, overlined in chars:
+        if overlined:
+            bar.append(ch)
+            continue
+        if bar:
+            out.append('~{' + ''.join(bar) + '}')
+            bar = []
+        out.append(ch)
+    if bar:
+        out.append('~{' + ''.join(bar) + '}')
+    return ''.join(out)
 
 class Primitive:
     def __init__ (self):

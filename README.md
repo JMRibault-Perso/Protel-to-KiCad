@@ -4,7 +4,7 @@ KiCad 10 importer for Protel 99SE design databases (`.DDB`) and legacy schematic
 
 The importer has a command-line interface, a PCB Editor action plugin, and a C++ patch that adds **Protel 99SE Project...** to KiCad's main **File → Import Non-KiCad Project** menu. It does not modify the source DDB.
 
-Current version: **0.3.1 (testing)**. Releases follow Semantic Versioning; see [CHANGELOG.md](CHANGELOG.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+Current version: **0.3.2 (testing)**. Releases follow Semantic Versioning; see [CHANGELOG.md](CHANGELOG.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 For native launcher integration and custom KiCad builds, see [NATIVE_KICAD.md](NATIVE_KICAD.md).
 

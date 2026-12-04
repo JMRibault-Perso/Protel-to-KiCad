@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from protel_to_kicad.binary import parse_binary_library
+from protel_to_kicad.binary_primitive import KicadString
 from protel_to_kicad.ddb import read_ddb
 from protel_to_kicad.kicad import _graphic_lines, render_schematic
 from protel_to_kicad.pcb import convert_pcb, export_footprint_library
@@ -110,11 +111,24 @@ class SchematicConversionTests(unittest.TestCase):
             model = parse_schematic(source)
             output = render_schematic(model, "gate")
 
-        self.assertEqual(model.labels[0][2], "~{I}~{O}~{R}")
+        # Consecutive overlined characters must render as a single continuous
+        # overbar, not one ~{...} segment per character.
+        self.assertEqual(model.labels[0][2], "~{IOR}")
         definition = model.definitions["GATE2"]
-        self.assertEqual(next(pin["name"] for pin in definition.pins if pin["number"] == "3"), "~{O}~{E}")
-        self.assertIn('(name "~{O}~{E}"', output)
-        self.assertIn('(global_label "~{I}~{O}~{R}"', output)
+        self.assertEqual(next(pin["name"] for pin in definition.pins if pin["number"] == "3"), "~{OE}")
+        self.assertIn('(name "~{OE}"', output)
+        self.assertIn('(global_label "~{IOR}"', output)
+
+    def test_kicad_string_groups_consecutive_overlined_characters(self):
+        # Each Protel character is marked overlined by a trailing backslash.
+        # Consecutive overlined runs must collapse into one ~{...} block so
+        # the rendered overbar is continuous, matching e.g. MEMACC/IOR.
+        self.assertEqual(KicadString("M\\E\\M\\A\\C\\C\\"), "~{MEMACC}")
+        self.assertEqual(KicadString("I\\O\\R\\"), "~{IOR}")
+        # A run that only covers part of the text keeps the plain characters
+        # outside the overlined block.
+        self.assertEqual(KicadString("R/W\\L"), "R/~{W}L")
+        self.assertEqual(KicadString("PLAIN"), "PLAIN")
 
     def test_ieee_section_graphics_route_to_alternate_body_not_header(self):
         with tempfile.TemporaryDirectory() as temp:

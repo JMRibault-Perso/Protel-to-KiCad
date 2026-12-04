@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The project follows [Semantic Versioning](https://semver.org/): incompatible importer behavior or data contracts increment the major version, feature additions increment the minor version, and compatible fixes increment the patch version.
 
+## 0.3.2 — 2026-12-03
+
+### Fixed
+
+- `KicadString` (the Protel-to-KiCad overline converter, shared by the schematic and PCB net-name parsers) now groups consecutive overlined characters into a single `~{...}` run. Previously each character got its own `~{X}` block, which rendered as a series of short, gapped overbar segments (e.g. `~{M}~{E}~{M}~{A}~{C}~{C}`) instead of one continuous bar across the whole signal name (e.g. `~{MEMACC}`).
+
 ## 0.3.1 — 2026-12-03
 
 ### Fixed
