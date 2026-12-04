@@ -48,6 +48,17 @@
       "download_size": 122661,
       "download_url": "https://github.com/JMRibault-Perso/Protel-to-KiCad/releases/download/v0.3.1/protel-to-kicad-0.3.1.zip",
       "install_size": 589784
+    },
+    {
+      "version": "0.3.2",
+      "status": "testing",
+      "kicad_version": "10.0",
+      "kicad_version_max": "10.99",
+      "runtime": "swig",
+      "download_sha256": "a537c00ccea2750dc9e9c99d6f799a6f6277506093197f185f190430e98b8ad0",
+      "download_size": 122910,
+      "download_url": "https://github.com/JMRibault-Perso/Protel-to-KiCad/releases/download/v0.3.2/protel-to-kicad-0.3.2.zip",
+      "install_size": 590487
     }
   ]
 }
